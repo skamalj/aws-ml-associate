@@ -20,6 +20,17 @@ ROLE_NAME = "safedrive-practice-role"     # created by 00_setup
 TAGS = [{"Key": "project", "Value": "mla-c02-practice"}]
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# Optional: a one-line file `.aws_profile` in the repo root (ignored by git) names the AWS CLI profile
+# for every notebook. It is exported for the whole kernel, so boto3, the SageMaker SDK and `!aws`
+# commands all use it, and it wins over a default profile exported in the shell.
+# Both variables are set because boto3 reads AWS_DEFAULT_PROFILE before AWS_PROFILE.
+_profile_file = os.path.join(REPO_ROOT, ".aws_profile")
+if os.path.exists(_profile_file):
+    with open(_profile_file) as _f:
+        _profile = _f.read().strip()
+    if _profile:
+        os.environ["AWS_PROFILE"] = os.environ["AWS_DEFAULT_PROFILE"] = _profile
+
 REGION = (os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
           or boto3.session.Session().region_name or "us-east-1")
 session = boto3.session.Session(region_name=REGION)

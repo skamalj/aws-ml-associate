@@ -197,6 +197,15 @@ invocation logging are not rebuilt: the parts that use them are skipped or retur
 | `SAFEDRIVE_EMBED_MODEL` | `amazon.titan-embed-text-v2:0` | Embedding model |
 | `RUN_EXPENSIVE` | `false` | Set to `true` to run 🔒 cells |
 
+**AWS profile** (optional). The notebooks use your default AWS credentials. To pin all of them to one
+CLI profile, put its name in a one-line file `.aws_profile` in the repo root (ignored by git):
+
+```bash
+echo my-sandbox-profile > .aws_profile
+```
+
+It is applied when a notebook imports `common.utils`, and it wins over a default profile exported in your shell.
+
 **Time.** Most notebooks take 30-60 minutes to run end to end, mainly waiting for jobs and endpoints.
 
 ## Cost and safety

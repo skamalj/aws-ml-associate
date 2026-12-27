@@ -3,6 +3,7 @@ __pycache__/
 .ipynb_checkpoints/
 *.pyc
 .venv/
+.aws_profile
 mlruns/
 *.tar.gz
 *.zip
