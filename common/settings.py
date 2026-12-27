@@ -11,6 +11,8 @@ After changing this file, restart the notebook kernel (Kernel -> Restart) so it 
 # Overrides the AWS_PROFILE and AWS_DEFAULT_PROFILE environment variables (both are set to this
 # value). When a profile is set here, access keys found in the environment (AWS_ACCESS_KEY_ID ...)
 # are ignored, so the profile really is the one in use.
+# To keep your profile name out of git, leave this as None and put the name in a one-line file
+# `.aws_profile` in the repo root (ignored by git). That file is used when this value is None.
 AWS_PROFILE = None
 
 # Region for everything. Overrides AWS_REGION / AWS_DEFAULT_REGION.

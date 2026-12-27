@@ -28,6 +28,8 @@ dependencies = [
     "nltk",
     "rouge-score",
     "bert-score",                # pulls in torch and downloads a small model on first use
+    # Local LoRA fine-tuning (2.2c); torch and transformers already come with bert-score
+    "peft",
     # OpenSearch client (1.1b)
     "opensearch-py",
     # Agents (3.1b, 3.2b)

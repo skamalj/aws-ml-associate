@@ -26,15 +26,31 @@ from . import settings as S
 
 # ---------------------------------------------------------------------------
 # Configuration: common/settings.py wins over environment variables, which win over defaults.
+# For the profile only, a git-ignored file `.aws_profile` comes between the two.
 # The chosen profile and Region are also written back to os.environ, so that shell commands
 # started from a notebook (!aws ...), the SageMaker SDK and any plain boto3 client use them too.
 # ---------------------------------------------------------------------------
 _KEY_VARS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
 
-PROFILE = (S.AWS_PROFILE or os.environ.get("AWS_PROFILE") or os.environ.get("AWS_DEFAULT_PROFILE") or None)
+
+def _profile_from_file():
+    """Profile name from the optional one-line file `.aws_profile` in the repo root, or None.
+
+    The file is ignored by git, so your own profile name stays out of the repo. It is used when
+    AWS_PROFILE in settings.py is None, and it wins over a profile exported in the shell.
+    """
+    path = os.path.join(REPO_ROOT, ".aws_profile")
+    if not os.path.exists(path):
+        return None
+    with open(path) as f:
+        return f.read().strip() or None
+
+
+_PINNED_PROFILE = S.AWS_PROFILE or _profile_from_file()      # a profile you chose in a file
+PROFILE = (_PINNED_PROFILE or os.environ.get("AWS_PROFILE") or os.environ.get("AWS_DEFAULT_PROFILE") or None)
 if PROFILE:
     os.environ["AWS_PROFILE"] = os.environ["AWS_DEFAULT_PROFILE"] = PROFILE
-if S.AWS_PROFILE:
+if _PINNED_PROFILE:
     for _var in _KEY_VARS:                # keys in the environment would win over a profile in the AWS CLI
         os.environ.pop(_var, None)
 
