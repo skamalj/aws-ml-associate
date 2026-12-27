@@ -186,16 +186,26 @@ None of these bills while idle, apart from a little storage. Most are rebuilt by
 catch-up cell if they are missing, which costs a few minutes. The AgentCore runtime, the pipeline and
 invocation logging are not rebuilt: the parts that use them are skipped or return nothing.
 
-**Configuration** (all optional, environment variables)
+**Configuration: edit `common/settings.py`**
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `AWS_REGION` | CLI profile region, else `us-east-1` | Region for everything |
-| `SAFEDRIVE_BUCKET` | `safedrive-mla-<account>-<region>` | Practice bucket |
-| `SAFEDRIVE_ROLE_ARN` | `safedrive-practice-role` | Service role used by all notebooks |
-| `SAFEDRIVE_TEXT_MODEL`, `_SMALL_MODEL`, `_LARGE_MODEL` | Nova Lite / Micro / Pro inference profiles | Bedrock text models |
-| `SAFEDRIVE_EMBED_MODEL` | `amazon.titan-embed-text-v2:0` | Embedding model |
-| `RUN_EXPENSIVE` | `false` | Set to `true` to run 🔒 cells |
+All settings are in one file, [`common/settings.py`](common/settings.py). Every notebook imports the
+shared helpers first, and they read this file. A value set there **overrides** the environment variable.
+
+| Setting in `settings.py` | Environment variable it overrides | Default | Meaning |
+|---|---|---|---|
+| `AWS_PROFILE` | `AWS_PROFILE`, `AWS_DEFAULT_PROFILE` | default credential chain | AWS CLI profile to use |
+| `AWS_REGION` | `AWS_REGION`, `AWS_DEFAULT_REGION` | the profile's Region, else `us-east-1` | Region for everything |
+| `BUCKET` | `SAFEDRIVE_BUCKET` | `safedrive-mla-<account>-<region>` | Practice bucket |
+| `ROLE_ARN` | `SAFEDRIVE_ROLE_ARN` | `safedrive-practice-role` | Service role used by all notebooks |
+| `TEXT_MODEL`, `SMALL_MODEL`, `LARGE_MODEL` | `SAFEDRIVE_TEXT_MODEL`, `_SMALL_MODEL`, `_LARGE_MODEL` | Nova Lite / Micro / Pro inference profiles | Bedrock text models |
+| `EMBED_MODEL` | `SAFEDRIVE_EMBED_MODEL` | `amazon.titan-embed-text-v2:0` | Embedding model |
+| `RUN_EXPENSIVE` | `RUN_EXPENSIVE` | `False` | `True` runs 🔒 cells |
+
+- The chosen profile is written to both `AWS_PROFILE` and `AWS_DEFAULT_PROFILE` for the notebook session,
+  so shell commands (`!aws ...`), the SageMaker SDK and plain boto3 clients all use it.
+- When `AWS_PROFILE` is set in the file, access keys in the environment (`AWS_ACCESS_KEY_ID` ...) are
+  ignored inside the notebooks, so the profile is the one really in use.
+- Restart the kernel after editing the file. `U.whoami()` shows the profile, account, identity and Region.
 
 **Time.** Most notebooks take 30-60 minutes to run end to end, mainly waiting for jobs and endpoints.
 
@@ -224,6 +234,7 @@ domain3_deployment_orchestration/ 6 notebooks
 domain4_monitor_optimize_secure/  5 notebooks
 99_cleanup/                       teardown notebook (run last)
 common/
+  settings.py         YOUR settings: AWS profile, Region ... (edit this)
   utils.py            config, S3/Bedrock helpers, shared state (imported as U)
   catchup.py          ensure_* functions that rebuild earlier steps (imported as C)
   features.py         feature engineering for the fraud model

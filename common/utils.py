@@ -5,6 +5,8 @@ Typical first cell of a notebook:
     import sys; sys.path.append("..")
     from common import utils as U
     BUCKET, ROLE = U.bucket(), U.role_arn()
+
+Your own settings (AWS profile, Region ...) go in common/settings.py, not here.
 """
 import io
 import json
@@ -20,19 +22,39 @@ ROLE_NAME = "safedrive-practice-role"     # created by 00_setup
 TAGS = [{"Key": "project", "Value": "mla-c02-practice"}]
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-REGION = (os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
-          or boto3.session.Session().region_name or "us-east-1")
-session = boto3.session.Session(region_name=REGION)
+from . import settings as S
+
+# ---------------------------------------------------------------------------
+# Configuration: common/settings.py wins over environment variables, which win over defaults.
+# The chosen profile and Region are also written back to os.environ, so that shell commands
+# started from a notebook (!aws ...), the SageMaker SDK and any plain boto3 client use them too.
+# ---------------------------------------------------------------------------
+_KEY_VARS = ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN")
+
+PROFILE = (S.AWS_PROFILE or os.environ.get("AWS_PROFILE") or os.environ.get("AWS_DEFAULT_PROFILE") or None)
+if PROFILE:
+    os.environ["AWS_PROFILE"] = os.environ["AWS_DEFAULT_PROFILE"] = PROFILE
+if S.AWS_PROFILE:
+    for _var in _KEY_VARS:                # keys in the environment would win over a profile in the AWS CLI
+        os.environ.pop(_var, None)
+
+REGION = (S.AWS_REGION or os.environ.get("AWS_REGION") or os.environ.get("AWS_DEFAULT_REGION")
+          or boto3.session.Session(profile_name=PROFILE).region_name or "us-east-1")
+os.environ["AWS_REGION"] = os.environ["AWS_DEFAULT_REGION"] = REGION
+
+session = boto3.session.Session(profile_name=PROFILE, region_name=REGION)
+boto3.setup_default_session(profile_name=PROFILE, region_name=REGION)
 
 # Costly cells (GPU endpoints, fine-tuning, provisioned throughput ...) only run when this is True.
-RUN_EXPENSIVE = os.environ.get("RUN_EXPENSIVE", "false").lower() == "true"
+RUN_EXPENSIVE = (S.RUN_EXPENSIVE if S.RUN_EXPENSIVE is not None
+                 else os.environ.get("RUN_EXPENSIVE", "false").lower() == "true")
 
 # ---- Bedrock model IDs (override with environment variables if your account differs) ----
 _GEO = {"us": "us", "eu": "eu", "ap": "apac"}.get(REGION.split("-")[0], "us")
-TEXT_MODEL = os.environ.get("SAFEDRIVE_TEXT_MODEL", f"{_GEO}.amazon.nova-lite-v1:0")
-SMALL_MODEL = os.environ.get("SAFEDRIVE_SMALL_MODEL", f"{_GEO}.amazon.nova-micro-v1:0")
-LARGE_MODEL = os.environ.get("SAFEDRIVE_LARGE_MODEL", f"{_GEO}.amazon.nova-pro-v1:0")
-EMBED_MODEL = os.environ.get("SAFEDRIVE_EMBED_MODEL", "amazon.titan-embed-text-v2:0")
+TEXT_MODEL = S.TEXT_MODEL or os.environ.get("SAFEDRIVE_TEXT_MODEL", f"{_GEO}.amazon.nova-lite-v1:0")
+SMALL_MODEL = S.SMALL_MODEL or os.environ.get("SAFEDRIVE_SMALL_MODEL", f"{_GEO}.amazon.nova-micro-v1:0")
+LARGE_MODEL = S.LARGE_MODEL or os.environ.get("SAFEDRIVE_LARGE_MODEL", f"{_GEO}.amazon.nova-pro-v1:0")
+EMBED_MODEL = S.EMBED_MODEL or os.environ.get("SAFEDRIVE_EMBED_MODEL", "amazon.titan-embed-text-v2:0")
 IMAGE_EMBED_MODEL = os.environ.get("SAFEDRIVE_IMAGE_EMBED_MODEL", "amazon.titan-embed-image-v1")
 RERANK_MODEL = os.environ.get("SAFEDRIVE_RERANK_MODEL", "cohere.rerank-v3-5:0")
 EMBED_DIM = 1024
@@ -55,14 +77,23 @@ def account_id():
     return _cache["account"]
 
 
+def whoami():
+    """Print which profile, account, identity and Region the notebooks are using."""
+    ident = client("sts").get_caller_identity()
+    print("Profile:", PROFILE or "(none: default credential chain)")
+    print("Account:", ident["Account"])
+    print("Caller :", ident["Arn"])
+    print("Region :", REGION)
+
+
 def bucket():
     """Name of the practice bucket (created by 00_setup)."""
-    return os.environ.get("SAFEDRIVE_BUCKET", f"{PREFIX}-mla-{account_id()}-{REGION}")
+    return S.BUCKET or os.environ.get("SAFEDRIVE_BUCKET") or f"{PREFIX}-mla-{account_id()}-{REGION}"
 
 
 def role_arn():
     """ARN of the multi-service practice role (created by 00_setup)."""
-    return os.environ.get("SAFEDRIVE_ROLE_ARN", f"arn:aws:iam::{account_id()}:role/{ROLE_NAME}")
+    return S.ROLE_ARN or os.environ.get("SAFEDRIVE_ROLE_ARN") or f"arn:aws:iam::{account_id()}:role/{ROLE_NAME}"
 
 
 def s3_uri(key=""):
