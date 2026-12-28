@@ -87,6 +87,52 @@ def ensure_training_data():
     return U.save_state(feature_names=F.FEATURES, features_s3=U.s3_uri(f"{PROCESSED}/features.parquet"), **uris)
 
 
+def ensure_claims_v2_table():
+    """Glue table safedrive.claims_v2 over a lake copy of the file, as notebook 1.3 creates it. Returns its name."""
+    raw = ensure_raw_data()
+    glue, s3 = U.client("glue"), U.client("s3")
+    db, table, lake = "safedrive", "claims_v2", f"{U.PREFIX}/lake/claims_v2"
+    if _exists(glue.get_table, DatabaseName=db, Name=table):
+        return table
+    s3.copy_object(Bucket=U.bucket(), Key=f"{lake}/claims_v2.parquet",
+                   CopySource={"Bucket": U.bucket(), "Key": f"{raw}/claims_v2.parquet"})
+    if not _exists(glue.get_database, Name=db):
+        glue.create_database(DatabaseInput={"Name": db, "Description": "SafeDrive data lake"},
+                             Tags={t["Key"]: t["Value"] for t in U.TAGS})
+    type_map = {"int64": "bigint", "float64": "double"}
+    dtypes = U.read_parquet(f"{raw}/claims_v2.parquet").dtypes
+    columns = [{"Name": c, "Type": type_map.get(str(t), "string")} for c, t in dtypes.items()]
+    hive = "org.apache.hadoop.hive.ql.io.parquet"
+    glue.create_table(DatabaseName=db, TableInput={
+        "Name": table, "TableType": "EXTERNAL_TABLE", "Parameters": {"classification": "parquet"},
+        "StorageDescriptor": {
+            "Columns": columns, "Location": U.s3_uri(f"{lake}/"),
+            "InputFormat": f"{hive}.MapredParquetInputFormat",
+            "OutputFormat": f"{hive}.MapredParquetOutputFormat",
+            "SerdeInfo": {"SerializationLibrary": f"{hive}.serde.ParquetHiveSerDe"}}})
+    print(f"created Glue table {db}.{table}")
+    return table
+
+
+def ensure_role_trusts(service):
+    """Let an AWS service (for example "lakeformation") assume the practice role.
+
+    New setups already have it in the trust policy; this adds it to a role created by an older setup.
+    """
+    iam, principal = U.client("iam"), f"{service}.amazonaws.com"
+    policy = iam.get_role(RoleName=U.ROLE_NAME)["Role"]["AssumeRolePolicyDocument"]
+    trusted = []
+    for statement in policy["Statement"]:
+        services = statement.get("Principal", {}).get("Service", [])
+        trusted += [services] if isinstance(services, str) else services
+    if principal in trusted:
+        return
+    policy["Statement"].append({"Effect": "Allow", "Action": "sts:AssumeRole", "Principal": {"Service": principal}})
+    iam.update_assume_role_policy(RoleName=U.ROLE_NAME, PolicyDocument=json.dumps(policy))
+    print(f"added {principal} to the trust policy of {U.ROLE_NAME}; waiting 15 s for IAM to apply it")
+    time.sleep(15)
+
+
 def ensure_claims_table(n_items=500):
     """DynamoDB table with a sample of claims (used by the agent's lookup tool)."""
     if U.get_state("claims_table"):
